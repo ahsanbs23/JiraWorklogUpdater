@@ -1,4 +1,5 @@
 import csv
+import io
 import os
 import requests
 from datetime import datetime, timedelta, time, timezone, timedelta
@@ -63,39 +64,49 @@ def add_worklog(issue_key, started_dt, seconds, comment):
     else:
         print(f"❌ {issue_key} failed: {r.text}")
 
-with open(CSV_FILE_PATH, newline='', encoding='utf-8-sig') as csvfile:
-    reader = csv.DictReader(csvfile)
-    rows = list(reader)
-    
-    # Sort by date with error handling
+def read_csv_text(path):
+    """Excel's plain "CSV (Comma delimited)" is Windows-1252, not UTF-8 (e.g. curly quotes)."""
+    with open(path, 'rb') as f:
+        data = f.read()
     try:
-        rows = sorted(rows, key=lambda r: datetime.strptime(r["Date"].strip(), "%m/%d/%Y"))
-    except ValueError as e:
-        print(f"⚠️ Date parsing failed. Checking date format...")
-        # Print first few date values to help debug
-        for i, row in enumerate(rows[:3]):
-            print(f"   Row {i+1} Date: '{row['Date']}'")
-        print(f"Expected format: MM-DD-YYYY (e.g., 01-15-2026)")
-        raise
+        return data.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        print("ℹ️ CSV is not UTF-8, reading it as Windows-1252 (Excel's default)")
+        return data.decode('cp1252')
 
-    total_hours = 0
-    for row in rows:
-        try:
-            date_obj = datetime.strptime(row["Date"].strip(), "%m/%d/%Y").date()
-            issue_key = row["Task Key"].strip()
-            description = row["What did you do?"].strip()
-            duration = row["Duration (hours)"]
+reader = csv.DictReader(io.StringIO(read_csv_text(CSV_FILE_PATH), newline=''))
+# Skip blank separator rows (e.g. ",,," between weeks)
+rows = [r for r in reader if any((v or "").strip() for v in r.values())]
 
-            if not issue_key or not duration:
-                continue
+# Sort by date with error handling
+try:
+    rows = sorted(rows, key=lambda r: datetime.strptime(r["Date"].strip(), "%m/%d/%Y"))
+except ValueError as e:
+    print(f"⚠️ Date parsing failed. Checking date format...")
+    # Print first few date values to help debug
+    for i, row in enumerate(rows[:3]):
+        print(f"   Row {i+1} Date: '{row['Date']}'")
+    print(f"Expected format: MM-DD-YYYY (e.g., 01-15-2026)")
+    raise
 
-            total_hours += float(duration)
-            seconds = to_seconds(duration)
-            start_time = get_start_time_local_to_utc(date_obj)
+total_hours = 0
+for row in rows:
+    try:
+        date_obj = datetime.strptime(row["Date"].strip(), "%m/%d/%Y").date()
+        issue_key = row["Task Key"].strip()
+        description = row["What did you do?"].strip()
+        duration = row["Duration (hours)"]
 
-            add_worklog(issue_key, start_time, seconds, description)
+        if not issue_key or not duration:
+            continue
 
-        except Exception as e:
-            print(f"⚠️ Skipped row: {e}")
-    
-    print(f"\n📊 Total hours logged: {total_hours:.1f}h")
+        total_hours += float(duration)
+        seconds = to_seconds(duration)
+        start_time = get_start_time_local_to_utc(date_obj)
+
+        add_worklog(issue_key, start_time, seconds, description)
+
+    except Exception as e:
+        print(f"⚠️ Skipped row: {e}")
+
+print(f"\n📊 Total hours logged: {total_hours:.1f}h")

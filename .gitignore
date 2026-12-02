@@ -44,3 +44,4 @@ Thumbs.db
 
 # CSV files (if downloading locally)
 *.csv
+*.xlsx

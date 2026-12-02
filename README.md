@@ -163,6 +163,21 @@ Date,Task Key,What did you do?,Duration (hours),Client Reference,Components,Logg
 - Looking up by email can fail if the user's Jira privacy settings hide it; use their accountId instead.
 - Issues the API token's user cannot browse are not included in the totals.
 
+## Done but Unresolved
+
+`jira_unresolved_done.py` lists issues whose status is Done but whose Resolution is still Unresolved, then prints a count per assignee. It is read-only unless `--resolve` is given.
+
+```bash
+python jira_unresolved_done.py --project IOIA
+python jira_unresolved_done.py --project IOIA --assignees a@x.com,"Jane Doe"
+python jira_unresolved_done.py --project IOIA --resolve --limit 5   # try on 5 issues first
+python jira_unresolved_done.py --project IOIA --resolve             # set Resolution = Done on all
+```
+
+`--resolve` asks for confirmation (skip with `--yes`) and sets the resolution with an issue edit, falling back to a transition into the same status when the edit screen lacks the field. Use `--resolution` to pick another resolution than `Done`. Jira sets the resolved date to the time of the change and sends the usual notifications.
+
+Defaults come from `DONE_UNRESOLVED_PROJECT` and `DONE_UNRESOLVED_ASSIGNEES` in `.env`; leave them empty to search all projects / everyone.
+
 ## How It Works
 
 1. **Load Configuration**: Reads environment variables from `.env`
@@ -209,6 +224,7 @@ To change timezone, update `LOCAL_TIMEZONE_OFFSET` in `.env`.
 jira-worklog-cleanup/
 ├── jira_worklog_uploader.py             # Upload worklogs from CSV to Jira
 ├── jira_worklog_report.py               # Export worklogs for a date range to CSV
+├── jira_unresolved_done.py              # List Done issues with no resolution
 ├── requirements.txt                     # Python dependencies
 ├── .env.example                         # Example configuration template
 ├── .env                                 # Actual configuration (git ignored)

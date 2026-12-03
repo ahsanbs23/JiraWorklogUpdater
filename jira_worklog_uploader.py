@@ -64,6 +64,18 @@ def add_worklog(issue_key, started_dt, seconds, comment):
     else:
         print(f"❌ {issue_key} failed: {r.text}")
 
+DATE_FORMATS = ("%m-%d-%Y", "%m/%d/%Y")
+
+def parse_date(value):
+    """Parse a month-first date written with either dashes or slashes."""
+    value = value.strip()
+    for fmt in DATE_FORMATS:
+        try:
+            return datetime.strptime(value, fmt)
+        except ValueError:
+            pass
+    raise ValueError(f"time data {value!r} does not match MM-DD-YYYY or MM/DD/YYYY")
+
 def read_csv_text(path):
     """Excel's plain "CSV (Comma delimited)" is Windows-1252, not UTF-8 (e.g. curly quotes)."""
     with open(path, 'rb') as f:
@@ -80,19 +92,19 @@ rows = [r for r in reader if any((v or "").strip() for v in r.values())]
 
 # Sort by date with error handling
 try:
-    rows = sorted(rows, key=lambda r: datetime.strptime(r["Date"].strip(), "%m/%d/%Y"))
+    rows = sorted(rows, key=lambda r: parse_date(r["Date"]))
 except ValueError as e:
     print(f"⚠️ Date parsing failed. Checking date format...")
     # Print first few date values to help debug
     for i, row in enumerate(rows[:3]):
         print(f"   Row {i+1} Date: '{row['Date']}'")
-    print(f"Expected format: MM-DD-YYYY (e.g., 01-15-2026)")
+    print(f"Expected format: MM-DD-YYYY or MM/DD/YYYY (e.g., 01-15-2026)")
     raise
 
 total_hours = 0
 for row in rows:
     try:
-        date_obj = datetime.strptime(row["Date"].strip(), "%m/%d/%Y").date()
+        date_obj = parse_date(row["Date"]).date()
         issue_key = row["Task Key"].strip()
         description = row["What did you do?"].strip()
         duration = row["Duration (hours)"]
